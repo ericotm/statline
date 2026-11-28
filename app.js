@@ -19,6 +19,7 @@ const ICON_SEARCH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"
 const SV = (d) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const TAB_ICONS = {
   explore: SV('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
+  scores: SV('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14M7 10v4M16.5 10h1.5v4h-1.5z"/>'),
   leaders: SV('<path d="M5 20V11M12 20V5M19 20v-6"/>'),
   player: SV('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>'),
   compare: SV('<path d="M7 4v16M17 4v16M3 9h8M13 15h8"/>'),
@@ -70,7 +71,7 @@ function weekChips(w) {
   return s + '</div>';
 }
 function nav(view) {
-  const L = [['explore', 'Explore'], ['leaders', 'Leaders'], ['player', 'Players'], ['compare', 'Compare']];
+  const L = [['explore', 'Explore'], ['scores', 'Scores'], ['leaders', 'Leaders'], ['player', 'Players'], ['compare', 'Compare']];
   const upd = model.updated ? new Date(model.updated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'unknown';
   return `<header class="nav"><div class="navin">
 <a class="brand" href="#/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#1D1D1F"/><rect x="5" y="12" width="3" height="5" rx="1" fill="#fff"/><rect x="9.5" y="8" width="3" height="9" rx="1" fill="#fff"/><rect x="14" y="5" width="3" height="12" rx="1" fill="#0A84FF"/></svg>Statline</a>
@@ -182,39 +183,154 @@ ${rows.map((r) => { const pd = r.pf - r.pa; return `<a class="trow" href="${href
 <h1>Every player.<br>Every snap. Every week.</h1>
 <p class="lead">Start with a player, a position or a team. Then see the week, the season, and how it ranks.</p>
 <div class="bigsearch">${ICON_SEARCH.replace('width="14" height="14"', 'width="20" height="20"')}<label class="sr" for="bq">Search players and teams</label><input id="bq" type="search" placeholder="Search players or teams" autocomplete="off" data-search></div></section>
-<section id="scoresec" hidden><div class="sechead"><div><h2 id="scoretitle">This week</h2><p>Live scores from ESPN.</p></div></div><div class="scores" id="scores"></div></section>
 <div class="sechead"><div><h2>Browse by position</h2><p>Each position has its own set of metrics.</p></div>${seg(Object.keys(SIDES).map((s) => [s, s]), side, (v) => 'side=' + v, 'Side of the ball')}</div>
 <div class="tiles">${tiles}</div>
 <div class="sechead"><div><h2>Week ${fw} leaders</h2><p>The best single-game lines from the last completed week.</p></div><a href="#/leaders" style="font-size:15px">All rankings ›</a></div>
 <div class="leaders4">${wl}</div>
-<div class="sechead"><div><h2>Conferences &amp; divisions</h2><p>Standings by division. Select a team to compare it.</p></div>${seg([['AFC', 'AFC'], ['NFC', 'NFC']], conf, (v) => 'conf=' + v, 'Conference')}</div>
+<div class="sechead"><div><h2>Conferences &amp; divisions</h2><p>Standings by division. Select a team to compare it. <a href="${href('scores', null, { at: 'standings' })}">Full standings ›</a></p></div>${seg([['AFC', 'AFC'], ['NFC', 'NFC']], conf, (v) => 'conf=' + v, 'Conference')}</div>
 <div class="divs">${divs}</div></main>`;
 }
 
+/* ---------- Scores & Standings ---------- */
+const final = (g) => g.home_score !== '' && g.away_score !== '';
+const scheduleWeeks = () => [...new Set(model.games.map((g) => g.week))].sort((a, b) => a - b);
+/* The week being played: the first week with an unfinished game (else the last week). */
+function currentWeek() {
+  const open = model.games.filter((g) => !final(g)).map((g) => g.week);
+  return open.length ? Math.min(...open) : Math.max(...scheduleWeeks());
+}
+function kickoff(g) {
+  // nflverse gives the date and the kickoff time in US Eastern time.
+  const [y, mo, d] = String(g.gameday).split('-').map(Number);
+  const day = new Date(y, mo - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  let time = 'Time TBD';
+  if (g.gametime) { let [h, mi] = String(g.gametime).split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; time = `${h}:${String(mi).padStart(2, '0')} ${ap} ET`; }
+  return { day, time, sort: `${g.gameday} ${g.gametime || '99:99'}` };
+}
+
+/* Full standings from final regular-season games. Tiebreakers are simplified: win %, division win %, point differential. */
+function standingsTable() {
+  const T = {};
+  Object.keys(TEAMS).forEach((ab) => { T[ab] = { ab, w: 0, l: 0, t: 0, pf: 0, pa: 0, dw: 0, dl: 0, dt: 0, cw: 0, cl: 0, ct: 0, res: [] }; });
+  model.games.filter(final).sort((a, b) => a.week - b.week).forEach((g) => {
+    const h = T[g.home_team], a = T[g.away_team]; if (!h || !a) return;
+    const sameDiv = TEAMS[h.ab][3] === TEAMS[a.ab][3], sameConf = TEAMS[h.ab][2] === TEAMS[a.ab][2];
+    [[h, g.home_score, g.away_score], [a, g.away_score, g.home_score]].forEach(([s, us, them]) => {
+      const r = us > them ? 'W' : us < them ? 'L' : 'T', k = r.toLowerCase();
+      s[k]++; s.pf += us; s.pa += them; s.res.push(r);
+      if (sameDiv) s['d' + k]++;
+      if (sameConf) s['c' + k]++;
+    });
+  });
+  Object.values(T).forEach((s) => {
+    const gp = s.w + s.l + s.t;
+    s.pct = gp ? (s.w + s.t / 2) / gp : 0;
+    s.dpct = s.dw + s.dl + s.dt ? (s.dw + s.dt / 2) / (s.dw + s.dl + s.dt) : 0;
+    s.cpct = s.cw + s.cl + s.ct ? (s.cw + s.ct / 2) / (s.cw + s.cl + s.ct) : 0;
+    s.diff = s.pf - s.pa;
+    let n = 0; const last = s.res[s.res.length - 1];
+    for (let i = s.res.length - 1; i >= 0 && s.res[i] === last; i--) n++;
+    s.strk = last ? last + n : '—';
+  });
+  return T;
+}
+const byDivision = (a, b) => b.pct - a.pct || b.dpct - a.dpct || b.diff - a.diff;
+const byConference = (a, b) => b.pct - a.pct || b.cpct - a.cpct || b.diff - a.diff;
+const recStr = (s) => `${s.w}–${s.l}${s.t ? '–' + s.t : ''}`;
+const pctStr = (p) => (p >= 1 ? '1.000' : p.toFixed(3).replace(/^0/, ''));
+
+let live = { at: 0, games: {}, any: false };
 const ESPN_FIX = { LAR: 'LA', WSH: 'WAS' };
-async function loadScores() {
-  const sec = document.getElementById('scoresec'), el = document.getElementById('scores');
-  if (!el) return;
+/* Live scores for the current week from ESPN; merged into the schedule by team pair. */
+async function loadLive() {
   clearTimeout(scoreTimer);
   try {
     const j = await (await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard', { cache: 'no-store' })).json();
-    const evs = j.events || [];
-    if (!evs.length || !document.getElementById('scores')) return;
-    let live = false;
-    el.innerHTML = evs.map((ev) => {
-      const c = ev.competitions[0], st = ev.status.type;
-      if (st.state === 'in') live = true;
-      const teams = c.competitors.slice().sort((x) => (x.homeAway === 'away' ? -1 : 1)).map((t) => {
-        const ab = ESPN_FIX[t.team.abbreviation] || t.team.abbreviation;
-        const lose = st.state === 'post' && t.winner === false;
-        return `<div class="tm ${lose ? 'lose' : ''}">${dot(tcolor(ab))}<span>${esc(TEAMS[ab] ? TEAMS[ab][1] : t.team.shortDisplayName)}</span><b>${st.state === 'pre' ? '' : esc(t.score)}</b></div>`;
+    const games = {}; let any = false;
+    (j.events || []).forEach((ev) => {
+      const c = ev.competitions[0], st = ev.status.type, side = {};
+      c.competitors.forEach((t) => { side[t.homeAway] = { ab: ESPN_FIX[t.team.abbreviation] || t.team.abbreviation, score: t.score }; });
+      if (!side.home || !side.away) return;
+      if (st.state === 'in') any = true;
+      games[side.away.ab + '@' + side.home.ab] = { state: st.state, detail: st.shortDetail, away: side.away.score, home: side.home.score };
+    });
+    live = { at: Date.now(), games, any };
+  } catch (e) { live = { at: Date.now(), games: {}, any: false }; } // offline: schedule only
+  const r = parseHash();
+  if (r.view === 'scores' && (+r.params.w || currentWeek()) === currentWeek()) render();
+  if (live.any) scoreTimer = setTimeout(loadLive, 60000);
+}
+
+function gameCard(g, recs) {
+  const L = live.games[g.away_team + '@' + g.home_team];
+  let as = final(g) ? g.away_score : '', hs = final(g) ? g.home_score : '';
+  let status = final(g) ? 'Final' + (g.overtime === 1 ? '/OT' : '') : kickoff(g).time, cls = '';
+  if (L) {
+    if (L.state !== 'pre') { as = L.away; hs = L.home; }
+    status = L.detail; if (L.state === 'in') cls = 'live';
+  }
+  const done = final(g) || (L && L.state === 'post');
+  const row = (ab, us, them) => {
+    const lose = done && +us < +them;
+    return `<div class="tm ${lose ? 'lose' : ''}">${dot(tcolor(ab))}<span>${esc(TEAMS[ab] ? TEAMS[ab][1] : ab)}</span><span class="rec num">${recs[ab] ? recStr(recs[ab]) : ''}</span><b class="num">${esc(us)}</b></div>`;
+  };
+  return `<a class="game" href="${href('compare', null, { mode: 'teams', a: g.away_team, b: g.home_team })}" aria-label="${esc(TEAMS[g.away_team][0])} at ${esc(TEAMS[g.home_team][0])}, ${esc(status)}">
+${row(g.away_team, as, hs)}${row(g.home_team, hs, as)}<div class="st ${cls}">${esc(status)}</div></a>`;
+}
+
+function standingsHead(showT, label) {
+  return `<span class="thb l">${label}</span><span class="thb">W</span><span class="thb">L</span>${showT ? '<span class="thb">T</span>' : ''}<span class="thb">Pct</span><span class="thb">PF</span><span class="thb">PA</span><span class="thb">Diff</span><span class="thb">Div</span><span class="thb">Strk</span>`;
+}
+function standingsRow(s, showT, lead) {
+  const c = (v, x) => `<span class="cell num${x ? ' ' + x : ''}">${v}</span>`;
+  return `<span class="cell l"><a class="pbtn" href="${href('compare', null, { mode: 'teams', a: s.ab })}">${lead || ''}${dot(tcolor(s.ab))}<span class="nm">${esc(TEAMS[s.ab][0])}</span></a></span>` +
+    c(s.w) + c(s.l) + (showT ? c(s.t) : '') + c(pctStr(s.pct), 'on') + c(s.pf) + c(s.pa) + c((s.diff > 0 ? '+' : s.diff < 0 ? '−' : '') + Math.abs(s.diff)) +
+    c(`${s.dw}–${s.dl}${s.dt ? '–' + s.dt : ''}`) + c(s.strk);
+}
+
+function viewScores(p) {
+  const weeks = scheduleWeeks(), cur = currentWeek();
+  const w = weeks.indexOf(+p.w) >= 0 ? +p.w : cur;
+  const T = standingsTable();
+  if (w === cur && Date.now() - live.at > 55000) setTimeout(loadLive, 0);
+  // games grouped by day
+  const games = model.games.filter((g) => g.week === w).sort((a, b) => kickoff(a).sort.localeCompare(kickoff(b).sort));
+  const days = [];
+  games.forEach((g) => { const d = kickoff(g).day; let grp = days.find((x) => x.day === d); if (!grp) days.push(grp = { day: d, games: [] }); grp.games.push(g); });
+  const done = games.filter(final).length;
+  const sub = w === cur ? (done ? `${done} of ${games.length} games final · live scores from ESPN` : 'Upcoming · live scores from ESPN') : (done === games.length ? 'Final scores' : `${done} of ${games.length} games final`);
+  const weekChips = `<div class="chips" role="group" aria-label="Week">${weeks.map((x) => `<button class="chip num ${x === w ? 'on' : ''} ${x === cur ? 'cur' : ''}" style="min-width:44px;padding:0 10px" aria-label="Week ${x}${x === cur ? ' (this week)' : ''}" data-set="w=${x}">${x}</button>`).join('')}</div>`;
+  const scores = days.map((d) => `<h3 class="dayhead">${esc(d.day)}</h3><div class="scores">${d.games.map((g) => gameCard(g, T)).join('')}</div>`).join('') || '<div class="card empty">No games scheduled this week.</div>';
+
+  // standings
+  const sv = p.sv === 'conf' ? 'conf' : 'div';
+  const showT = Object.values(T).some((s) => s.t > 0);
+  const cols = `minmax(190px,2.4fr) repeat(${showT ? 9 : 8}, minmax(44px,1fr))`;
+  const confBlock = (conf) => {
+    if (sv === 'div') {
+      return DIVS.filter((d) => d.startsWith(conf)).map((d) => {
+        const rows = Object.values(T).filter((s) => TEAMS[s.ab][3] === d).sort(byDivision);
+        return `<div class="card stand"><h3>${esc(d)}</h3><div class="tbox"><div class="gridtbl standtbl" style="grid-template-columns:${cols}">${standingsHead(showT, 'Team')}${rows.map((s) => standingsRow(s, showT)).join('')}</div></div></div>`;
       }).join('');
-      return `<div class="game">${teams}<div class="st ${st.state === 'in' ? 'live' : ''}">${esc(st.shortDetail)}</div></div>`;
-    }).join('');
-    document.getElementById('scoretitle').textContent = j.week && j.week.number ? `Week ${j.week.number}` : 'This week';
-    sec.hidden = false;
-    if (live) scoreTimer = setTimeout(loadScores, 60000);
-  } catch (e) { /* offline: keep the section hidden */ }
+    }
+    const teams = Object.values(T).filter((s) => TEAMS[s.ab][2] === conf);
+    const leaders = DIVS.filter((d) => d.startsWith(conf)).map((d) => teams.filter((s) => TEAMS[s.ab][3] === d).sort(byDivision)[0]).sort(byConference);
+    const rest = teams.filter((s) => leaders.indexOf(s) < 0).sort(byConference);
+    const seeded = leaders.concat(rest);
+    let rows = '';
+    seeded.forEach((s, i) => {
+      if (i === 7) rows += `<span class="standcut" style="grid-column:1/-1">Outside the playoffs</span>`;
+      const seed = i < 7 ? `<span class="seed">${i + 1}</span>` : '<span class="seed out"></span>';
+      rows += standingsRow(s, showT, seed);
+    });
+    return `<div class="card stand"><h3>${conf} playoff picture</h3><p class="note" style="margin:2px 0 8px">Seeds 1–4: division leaders. Seeds 5–7: wild cards.</p><div class="tbox"><div class="gridtbl standtbl" style="grid-template-columns:${cols}">${standingsHead(showT, 'Seed · Team')}${rows}</div></div></div>`;
+  };
+  return `<main class="wrap">
+<div class="between"><div><p class="eyebrow">${model.season} Season · Week ${w}${w === cur ? ' · this week' : ''}</p><h1 class="title">Scores</h1><p class="sub">${esc(sub)}</p></div></div>
+<div style="margin-top:20px">${weekChips}</div>
+<div class="weekgames">${scores}</div>
+<div class="sechead" id="standings"><div><h2>Standings</h2><p>Regular season, final games only. Ties broken by win %, then division (or conference) record, then point differential; the NFL's full tiebreakers can differ.</p></div>${seg([['div', 'Divisions'], ['conf', 'Playoff picture']], sv, (v) => 'sv=' + v, 'Standings view')}</div>
+<div class="standgrid"><div>${confBlock('AFC')}</div><div>${confBlock('NFC')}</div></div></main>`;
 }
 
 /* ---------- Leaders ---------- */
@@ -431,6 +547,7 @@ function render() {
     if (r.view === 'leaders') body = viewLeaders(r.params);
     else if (r.view === 'player') body = viewPlayer(r.arg, r.params);
     else if (r.view === 'compare') body = viewCompare(r.params);
+    else if (r.view === 'scores') body = viewScores(r.params);
     else body = viewExplore(r.params);
   } catch (e) {
     console.error(e);
@@ -439,10 +556,15 @@ function render() {
   const y = window.scrollY;
   app.innerHTML = nav(r.view) + body;
   const viewKey = r.view + '/' + (r.arg || '');
-  if (viewKey !== lastView) window.scrollTo(0, 0); else window.scrollTo(0, y);
+  const viewChanged = viewKey !== lastView;
+  if (viewChanged) window.scrollTo(0, 0); else window.scrollTo(0, y);
   lastView = viewKey;
-  document.title = 'Statline' + (r.view === 'explore' ? '' : ' — ' + { leaders: 'Leaders', player: 'Player', compare: 'Compare' }[r.view]);
-  if (r.view === 'explore') loadScores();
+  document.title = 'Statline' + (r.view === 'explore' ? '' : ' — ' + { leaders: 'Leaders', player: 'Player', compare: 'Compare', scores: 'Scores' }[r.view]);
+  if (r.view !== 'scores') clearTimeout(scoreTimer); // stop live-score polling off the Scores tab
+  // Week strip: keep the selected week in view (it starts at week 1, off-screen on phones).
+  const wk = app.querySelector('.chips[aria-label="Week"] .chip.on');
+  if (wk) { const box = wk.parentElement; box.scrollLeft = wk.offsetLeft - box.clientWidth / 2 + wk.offsetWidth / 2; }
+  if (r.view === 'scores' && r.params.at === 'standings' && viewChanged) { const el = document.getElementById('standings'); if (el) el.scrollIntoView(); }
   const f = app.querySelector('[data-filter]'); if (f) f.focus();
 }
 
