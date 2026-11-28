@@ -1,0 +1,54 @@
+# Publishes Statline to GitHub Pages with fresh nflverse stats.
+# Runs on every push, every 6 hours, and on demand (Actions tab › "Update stats and publish" › Run workflow).
+name: Update stats and publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy the app and download the latest stats
+        run: |
+          set -euo pipefail
+          mkdir -p _site/data
+          tar --exclude=./.git --exclude=./.github --exclude=./_site -cf - . | tar -xf - -C _site
+          base=https://github.com/nflverse/nflverse-data/releases/download
+          get() { curl -fsSL --retry 3 --retry-delay 5 -o "_site/data/$1" "$base/$2"; }
+          # The NFL season starts in September; before that, use last season's files.
+          season=$(date -u +%Y); [ "$(date -u +%-m)" -lt 9 ] && season=$((season - 1))
+          if ! get "players_$season.csv" "stats_player/stats_player_week_$season.csv"; then
+            season=$((season - 1))
+            get "players_$season.csv" "stats_player/stats_player_week_$season.csv"
+          fi
+          get "teams_$season.csv" "stats_team/stats_team_week_$season.csv"
+          get "pfr_def_$season.csv" "pfr_advstats/advstats_week_def_$season.csv" || echo "PFR advanced defense not available yet"
+          get games.csv schedules/games.csv
+          printf '{"season": %s, "updated": "%s", "error": null}\n' "$season" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > _site/data/status.json
+          ls -la _site/data
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
