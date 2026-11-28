@@ -283,7 +283,7 @@ function standingsHead(showT, label) {
 }
 function standingsRow(s, showT, lead) {
   const c = (v, x) => `<span class="cell num${x ? ' ' + x : ''}">${v}</span>`;
-  return `<span class="cell l"><a class="pbtn" href="${href('compare', null, { mode: 'teams', a: s.ab })}">${lead || ''}${dot(tcolor(s.ab))}<span class="nm">${esc(TEAMS[s.ab][0])}</span></a></span>` +
+  return `<span class="cell l"><a class="pbtn" href="${href('compare', null, { mode: 'teams', a: s.ab })}">${lead || ''}${dot(tcolor(s.ab))}<span class="nm">${esc(TEAMS[s.ab][window.innerWidth < 700 ? 1 : 0])}</span></a></span>` +
     c(s.w) + c(s.l) + (showT ? c(s.t) : '') + c(pctStr(s.pct), 'on') + c(s.pf) + c(s.pa) + c((s.diff > 0 ? '+' : s.diff < 0 ? '−' : '') + Math.abs(s.diff)) +
     c(`${s.dw}–${s.dl}${s.dt ? '–' + s.dt : ''}`) + c(s.strk);
 }
@@ -305,7 +305,8 @@ function viewScores(p) {
   // standings
   const sv = p.sv === 'conf' ? 'conf' : 'div';
   const showT = Object.values(T).some((s) => s.t > 0);
-  const cols = `minmax(190px,2.4fr) repeat(${showT ? 9 : 8}, minmax(44px,1fr))`;
+  // Phones: nicknames and narrower columns, so W-L, Pct and points fit before sideways scrolling.
+  const cols = window.innerWidth < 700 ? `minmax(118px,1.5fr) repeat(${showT ? 9 : 8}, minmax(40px,1fr))` : `minmax(190px,2.4fr) repeat(${showT ? 9 : 8}, minmax(44px,1fr))`;
   const confBlock = (conf) => {
     if (sv === 'div') {
       return DIVS.filter((d) => d.startsWith(conf)).map((d) => {
