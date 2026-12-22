@@ -5,6 +5,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 a{color:var(--blue);text-decoration:none}a:hover{color:#004C99}
 button,input{font:inherit;color:inherit}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid rgba(0,102,204,.45);outline-offset:2px}
+[tabindex="-1"]:focus{outline:none}
 .num{font-variant-numeric:tabular-nums}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -171,6 +172,42 @@ svg.lchart{width:100%;height:auto;display:block;overflow:visible}
 .mtile .ft a{min-height:36px;display:inline-flex;align-items:center}
 .mtile .rk{font-weight:600}
 
+/* team */
+.tswatch{width:112px;height:112px;border-radius:28px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:34px;font-weight:700;letter-spacing:-0.03em}
+.thside{display:flex;flex-direction:column;align-items:flex-end;gap:22px}
+.strip{list-style:none;margin:0;padding:24px 0 0;border-top:1px solid var(--line);width:100%;display:flex;gap:6px}
+.strip li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.strip .sq{width:100%;max-width:36px;aspect-ratio:1;border-radius:7px;background:transparent}
+.strip .w .sq{background:var(--ink)}
+.strip .l .sq{box-shadow:inset 0 0 0 2px var(--ink)}
+.strip .t .sq{background:linear-gradient(135deg,var(--ink) 50%,transparent 50%);box-shadow:inset 0 0 0 2px var(--ink)}
+.strip .up .sq{box-shadow:inset 0 0 0 1.5px var(--hair);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--line) 4px 6px)}
+.strip .bye .sq{height:0;aspect-ratio:auto;margin-top:auto;border-top:2px solid var(--line);border-radius:0}
+.strip .wn{font-size:11px;color:var(--mute)}
+.tgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+.srow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:48px;border-top:1px solid var(--line);color:var(--ink);font-size:14px}
+a.srow:hover{color:var(--ink)}a.srow:hover .onm{color:var(--blue)}
+.srow .wk{color:var(--mute);font-size:13px;text-align:right}
+.srow .opp{display:flex;align-items:center;gap:8px;min-width:0}
+.srow .ha{width:20px;color:var(--mute);font-size:13px;flex:none}
+.srow .onm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .sres{white-space:nowrap;text-align:right}
+.srow .sres b{font-weight:600;color:var(--mute);margin-right:4px}.srow .sres b.w{color:var(--ink)}
+.srow .when{color:var(--mute);font-size:13px}
+.srow.bye .opp{color:var(--mute)}
+.srow.next{background:var(--blue-tint);margin:0 -12px;padding:0 12px;border-radius:12px;border-top-color:transparent}
+.srow .pill{padding:2px 8px;font-size:12px}
+.tlead{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:64px;border-top:1px solid var(--line);color:var(--ink)}
+a.tlead:hover{color:var(--ink)}a.tlead:hover .nm{color:var(--blue)}
+.tlead img,.tlead .ph{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--line)}
+.tlead .who{display:flex;flex-direction:column;min-width:0}
+.tlead .lab{font-size:12px;color:var(--mute)}
+.tlead .nm{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlead .val{display:flex;flex-direction:column;align-items:flex-end}
+.tlead .val b{font-size:17px;font-weight:700}
+.tlead .val .note{font-size:12px}
+@media (max-width:1000px){.tgrid{grid-template-columns:minmax(0,1fr)}}
+
 /* compare */
 .cside{position:relative;flex:1 1 360px;background:#fff;border-radius:20px;padding:28px 28px 24px;min-width:0}
 .cside .sw{width:36px;height:4px;border-radius:2px;margin-bottom:18px}
@@ -334,6 +371,9 @@ body.asking .askfab{display:none}
   .phero img,.phero .ph{width:72px;height:72px}
   .phero h1{font-size:32px}
   .phero>div:last-child{align-items:stretch!important;flex-direction:column-reverse!important;width:100%;gap:16px!important}
+  .thside{align-items:stretch;flex-direction:column-reverse;width:100%;gap:16px}
+  .tswatch{width:72px;height:72px;border-radius:20px;font-size:24px}
+  .strip{gap:3px;padding-top:18px}.strip .sq{border-radius:4px}.strip .wn{font-size:10px}
   .k3{justify-content:space-between;gap:12px}
   .k3 .v,.k3 .l{text-align:left}
   .k3 .v{font-size:26px}

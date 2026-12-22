@@ -1,6 +1,6 @@
 /* Statline service worker (web/iPhone build): network first, so stats are always the newest available;
    falls back to the last saved copy when the phone is offline. Only same-origin GETs are handled. */
-const CACHE = 'statline-v1';
+const CACHE = 'statline-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(

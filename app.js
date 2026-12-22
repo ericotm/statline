@@ -47,9 +47,14 @@ function href(view, arg, params) {
   const qs = q.toString();
   return '#/' + view + (arg ? '/' + encodeURIComponent(arg) : '') + (qs ? '?' + qs : '');
 }
+/* Filters, selections and pickers replace the current history entry, so Back leaves the screen
+   instead of stepping through every filter that was touched. Real navigation (links) still adds entries. */
 function setParams(upd) {
   const r = parseHash();
-  location.hash = href(r.view, r.arg, Object.assign({}, r.params, upd));
+  const next = href(r.view, r.arg, Object.assign({}, r.params, upd));
+  if (next === location.hash) return;
+  history.replaceState(history.state, '', next);
+  render();
 }
 function range(p) {
   const mw = model.maxWeek, fw = model.fullWeek, tf = p.tf || 'season';
@@ -76,7 +81,7 @@ function nav(view) {
   return `<header class="nav"><div class="navin">
 <a class="brand" href="#/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="#1D1D1F"/><rect x="5" y="12" width="3" height="5" rx="1" fill="#fff"/><rect x="9.5" y="8" width="3" height="9" rx="1" fill="#fff"/><rect x="14" y="5" width="3" height="12" rx="1" fill="#0A84FF"/></svg>Statline</a>
 <nav class="links" aria-label="Main">${L.map(([v, l]) => `<a class="${v === view ? 'on' : ''}" href="#/${v === 'explore' ? '' : v}">${l}</a>`).join('')}</nav>
-<div class="navsearch">${ICON_SEARCH}<label class="sr" for="nq">Search players and teams</label><input id="nq" type="search" placeholder="Search" autocomplete="off" data-search></div>
+<div class="navsearch">${ICON_SEARCH}<label class="sr" for="nq">Search players and teams</label><input id="nq" type="search" placeholder="Search" autocomplete="off" data-search role="combobox" aria-expanded="false" aria-controls="nq-list" aria-autocomplete="list"></div>
 <span class="upd" title="${esc(model.error || '')}">${model.season} · Wk ${model.maxWeek} · ${esc(upd)}<button data-act="refresh">Refresh</button></span>
 </div></header>
 <nav class="tabbar" aria-label="Sections">${L.map(([v, l]) => `<a class="${v === view ? 'on' : ''}" href="#/${v === 'explore' ? '' : v}" ${v === view ? 'aria-current="page"' : ''}>${TAB_ICONS[v]}<span>${l}</span></a>`).join('')}<button data-act="ask">${TAB_ICONS.ask}<span>Ask</span></button></nav>`;
@@ -145,7 +150,7 @@ function perGameAvg(rows, m) {
   rows.slice(0, 32).forEach((r) => Object.values(r.e.weeks).forEach((rec) => { s += m.a([rec]); n++; }));
   return n ? s / n : 0;
 }
-const entHref = (e) => (e.kind === 'player' ? `#/player/${encodeURIComponent(e.id)}` : href('compare', null, { mode: 'teams', a: e.id }));
+const entHref = (e) => (e.kind === 'player' ? `#/player/${encodeURIComponent(e.id)}` : `#/team/${encodeURIComponent(e.id)}`);
 
 /* ---------- Explore ---------- */
 function viewExplore(p) {
@@ -176,18 +181,18 @@ function viewExplore(p) {
     const rows = Object.keys(TEAMS).filter((ab) => TEAMS[ab][3] === d).map((ab) => ({ ab, ...st[ab], pct: (st[ab].w + st[ab].t / 2) / Math.max(1, st[ab].w + st[ab].l + st[ab].t) }))
       .sort((x, y) => y.pct - x.pct || (y.pf - y.pa) - (x.pf - x.pa));
     return `<div class="card" style="padding:22px 24px 10px"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-size:17px;font-weight:600">${esc(d.replace(conf + ' ', ''))}</span><span class="note" style="font-size:12px">W–L · Diff</span></div>
-${rows.map((r) => { const pd = r.pf - r.pa; return `<a class="trow" href="${href('compare', null, { mode: 'teams', a: r.ab })}">${dot(tcolor(r.ab))}<span>${esc(TEAMS[r.ab][0])}</span><span class="rec num">${r.w}–${r.l}${r.t ? '–' + r.t : ''}</span><span class="pd num">${pd > 0 ? '+' : ''}${pd}</span></a>`; }).join('')}</div>`;
+${rows.map((r) => { const pd = r.pf - r.pa; return `<a class="trow" href="#/team/${r.ab}">${dot(tcolor(r.ab))}<span>${esc(TEAMS[r.ab][0])}</span><span class="rec num">${r.w}–${r.l}${r.t ? '–' + r.t : ''}</span><span class="pd num">${pd > 0 ? '+' : ''}${pd}</span></a>`; }).join('')}</div>`;
   }).join('');
   return `<main class="wrap" style="padding-top:0">
 <section class="hero"><p class="eyebrow">${model.season} Season · Through Week ${fw}${partial ? ` · Week ${mw} in progress` : ''}</p>
 <h1>Every player.<br>Every snap. Every week.</h1>
 <p class="lead">Start with a player, a position or a team. Then see the week, the season, and how it ranks.</p>
-<div class="bigsearch">${ICON_SEARCH.replace('width="14" height="14"', 'width="20" height="20"')}<label class="sr" for="bq">Search players and teams</label><input id="bq" type="search" placeholder="Search players or teams" autocomplete="off" data-search></div></section>
+<div class="bigsearch">${ICON_SEARCH.replace('width="14" height="14"', 'width="20" height="20"')}<label class="sr" for="bq">Search players and teams</label><input id="bq" type="search" placeholder="Search players or teams" autocomplete="off" data-search role="combobox" aria-expanded="false" aria-controls="bq-list" aria-autocomplete="list"></div></section>
 <div class="sechead"><div><h2>Browse by position</h2><p>Each position has its own set of metrics.</p></div>${seg(Object.keys(SIDES).map((s) => [s, s]), side, (v) => 'side=' + v, 'Side of the ball')}</div>
 <div class="tiles">${tiles}</div>
 <div class="sechead"><div><h2>Week ${fw} leaders</h2><p>The best single-game lines from the last completed week.</p></div><a href="#/leaders" style="font-size:15px">All rankings ›</a></div>
 <div class="leaders4">${wl}</div>
-<div class="sechead"><div><h2>Conferences &amp; divisions</h2><p>Standings by division. Select a team to compare it. <a href="${href('scores', null, { at: 'standings' })}">Full standings ›</a></p></div>${seg([['AFC', 'AFC'], ['NFC', 'NFC']], conf, (v) => 'conf=' + v, 'Conference')}</div>
+<div class="sechead"><div><h2>Conferences &amp; divisions</h2><p>Standings by division. Select a team to open it. <a href="${href('scores', null, { at: 'standings' })}">Full standings ›</a></p></div>${seg([['AFC', 'AFC'], ['NFC', 'NFC']], conf, (v) => 'conf=' + v, 'Conference')}</div>
 <div class="divs">${divs}</div></main>`;
 }
 
@@ -283,7 +288,7 @@ function standingsHead(showT, label) {
 }
 function standingsRow(s, showT, lead) {
   const c = (v, x) => `<span class="cell num${x ? ' ' + x : ''}">${v}</span>`;
-  return `<span class="cell l"><a class="pbtn" href="${href('compare', null, { mode: 'teams', a: s.ab })}">${lead || ''}${dot(tcolor(s.ab))}<span class="nm">${esc(TEAMS[s.ab][window.innerWidth < 700 ? 1 : 0])}</span></a></span>` +
+  return `<span class="cell l"><a class="pbtn" href="#/team/${s.ab}">${lead || ''}${dot(tcolor(s.ab))}<span class="nm">${esc(TEAMS[s.ab][window.innerWidth < 700 ? 1 : 0])}</span></a></span>` +
     c(s.w) + c(s.l) + (showT ? c(s.t) : '') + c(pctStr(s.pct), 'on') + c(s.pf) + c(s.pa) + c((s.diff > 0 ? '+' : s.diff < 0 ? '−' : '') + Math.abs(s.diff)) +
     c(`${s.dw}–${s.dl}${s.dt ? '–' + s.dt : ''}`) + c(s.strk);
 }
@@ -365,7 +370,7 @@ ${tf === 'week' ? `<div style="margin-top:12px">${weekChips(a)}</div>` : ''}`;
 <div style="display:flex;justify-content:space-between;align-items:baseline;margin:30px 0 14px"><span style="font-size:15px;font-weight:600">By week</span><span class="note" style="font-size:12px">Highlighted: ${esc(tfLabel)}</span></div>
 ${barChart(weekVals(sel.e, m), m, a, b, avg)}
 <div class="legend" style="font-size:12px"><span><span class="dash"></span>${isTeamGroup(g) ? 'League' : 'Top-32'} average per game · ${esc(fmt(avg, m))}</span></div>
-<a href="${entHref(sel.e)}" style="display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-size:15px">${sel.e.kind === 'player' ? 'Open player profile ›' : 'Compare this team ›'}</a></aside>`;
+<a href="${entHref(sel.e)}" style="display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-size:15px">${sel.e.kind === 'player' ? 'Open player profile ›' : 'Open team page ›'}</a></aside>`;
   const shown = p.all === '1' ? rows : rows.slice(0, 50);
   const gridCols = `44px minmax(220px,1.8fr) repeat(${ms.length}, minmax(74px,1fr))`;
   let tbl = `<span class="thb l" style="justify-content:flex-end">#</span><span class="thb l">${isTeamGroup(g) ? 'Team' : 'Player'}</span>` +
@@ -460,6 +465,84 @@ ${tf === 'week' ? `<div style="margin-bottom:16px">${weekChips(a)}</div>` : ''}
 <span class="thb l">Week</span><span class="thb l">Opponent</span><span class="thb l">Result</span>${ms.map((mm) => `<span class="thb" style="cursor:default" title="${esc(mm.l)}">${esc(mm.s)}</span>`).join('')}${log}</div></div></section></main>`;
 }
 
+/* ---------- Team ---------- */
+const TEAM_LEADERS = [['QB', 'pyds', 'Passing yards'], ['RB', 'ryds', 'Rushing yards'], ['WR', 'recyds', 'Receiving yards'], ['TE', 'recyds', 'Tight end yards'],
+  ['PR', 'sk', 'Sacks'], ['LB', 'tkl', 'Tackles'], ['CB', 'int', 'Interceptions']];
+function shortKick(g) {
+  const [y, mo, d] = String(g.gameday).split('-').map(Number);
+  const day = new Date(y, mo - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return day + ' · ' + kickoff(g).time;
+}
+function viewTeam(ab, p) {
+  if (!TEAMS[ab] || !model.teams[ab]) return `<main class="wrap"><div class="card empty">No team called “${esc(ab || '')}”. Pick one from <a href="${href('scores', null, { at: 'standings' })}">the standings</a>.</div></main>`;
+  const [full, nick, conf, div, color] = TEAMS[ab];
+  const ent = { id: ab, name: full, team: ab, weeks: model.teams[ab].weeks, kind: 'team' };
+  const mw = model.maxWeek, ms = TEAM_METRICS, m = ms.find((x) => x.k === p.m) || ms[0];
+  const [a, b, tfLabel, tf] = range(p);
+  const T = standingsTable(), me = T[ab];
+  const divRank = Object.values(T).filter((s) => TEAMS[s.ab][3] === div).sort(byDivision).indexOf(me) + 1;
+  const rankOf = (mm, aa, bb) => { const rows = rowsFor('TEAM', mm, aa, bb); const i = rows.findIndex((r) => r.e.id === ab); return i < 0 ? null : { i: i + 1, n: rows.length }; };
+
+  // The season at a glance: one mark per week, in schedule order.
+  const sched = model.games.filter((g) => g.home_team === ab || g.away_team === ab);
+  const weeks = scheduleWeeks();
+  const strip = weeks.map((w) => {
+    const g = sched.find((x) => x.week === w);
+    if (!g) return `<li class="bye" title="Week ${w}: bye"><span class="sq"></span><span class="wn num">${w}</span></li>`;
+    const home = g.home_team === ab, opp = home ? g.away_team : g.home_team;
+    if (!final(g)) return `<li class="up" title="Week ${w}: ${home ? 'vs' : 'at'} ${esc(TEAMS[opp][1])}, not played yet"><span class="sq"></span><span class="wn num">${w}</span></li>`;
+    const us = home ? g.home_score : g.away_score, them = home ? g.away_score : g.home_score, r = us > them ? 'W' : us < them ? 'L' : 'T';
+    return `<li class="${r.toLowerCase()}" title="Week ${w}: ${r} ${us}–${them} ${home ? 'vs' : 'at'} ${esc(TEAMS[opp][1])}"><span class="sq"></span><span class="wn num">${w}</span></li>`;
+  }).join('');
+  const stripLabel = `Season so far: ${recStr(me)}. Filled squares are wins, outlined squares losses, dashed squares games still to play, gaps byes.`;
+
+  const k3 = ms.slice(0, 3).map((mm) => { const rk = rankOf(mm, 1, mw); const g = recs(ent, 1, mw);
+    return `<div><div class="v num">${g.length ? esc(fmt(mm.a(g), mm)) : '—'}</div><div class="l">${esc(mm.s)}${rk ? ` · <b style="color:#1D1D1F">${ord(rk.i)}</b>` : ''}</div></div>`; }).join('');
+
+  const g = recs(ent, a, b);
+  const lastW = Math.max(0, ...Object.keys(ent.weeks).map(Number)), lastRec = ent.weeks[lastW];
+  const tiles = ms.map((mm) => { const rk = g.length ? rankOf(mm, a, b) : null;
+    return `<div class="mtile ${mm === m ? 'on' : ''}"><button data-set="m=${mm.k}" aria-pressed="${mm === m}"><span class="lab">${esc(mm.l)}</span><span class="v num">${g.length ? esc(fmt(mm.a(g), mm)) : '—'}</span><span class="lw num">Week ${lastW} · ${lastRec ? esc(fmt(mm.a([lastRec]), mm)) : '—'}</span></button>
+<div class="ft"><span class="rk">${rk ? `${ord(rk.i)} of ${rk.n}` : 'No games'}</span><a href="${href('leaders', null, { g: 'TEAM', m: mm.k, tf, w: tf === 'week' ? a : '', sel: ab })}" aria-label="${esc(mm.l)} ranking">Ranking ›</a></div></div>`; }).join('');
+  const avg = perGameAvg(rowsFor('TEAM', m, 1, mw), m);
+
+  const nextG = sched.filter((x) => !final(x)).sort((x, y) => x.week - y.week)[0];
+  const schedRows = weeks.map((w) => {
+    const gm = sched.find((x) => x.week === w);
+    if (!gm) return `<div class="srow bye"><span class="wk num">${w}</span><span class="opp">Bye</span><span></span></div>`;
+    const home = gm.home_team === ab, opp = home ? gm.away_team : gm.home_team;
+    let res;
+    if (final(gm)) {
+      const us = home ? gm.home_score : gm.away_score, them = home ? gm.away_score : gm.home_score, r = us > them ? 'W' : us < them ? 'L' : 'T';
+      res = `<span class="sres num"><b class="${r === 'W' ? 'w' : ''}">${r}</b> ${us}–${them}${gm.overtime === 1 ? ' OT' : ''}</span>`;
+    } else res = `<span class="sres when">${esc(shortKick(gm))}</span>`;
+    const next = gm === nextG ? ' next' : '';
+    return `<a class="srow${next}" href="${href('compare', null, { mode: 'teams', a: ab, b: opp })}" aria-label="Week ${w}, ${home ? 'versus' : 'at'} ${esc(TEAMS[opp][0])}${next ? ', next game' : ''}. Compare the two teams."><span class="wk num">${w}</span><span class="opp"><span class="ha">${home ? 'vs' : '@'}</span>${dot(tcolor(opp))}<span class="onm">${esc(TEAMS[opp][window.innerWidth < 700 ? 1 : 0])}</span>${next ? '<span class="pill blue">Next</span>' : ''}</span>${res}</a>`;
+  }).join('');
+
+  const leaders = TEAM_LEADERS.map(([gk, k, label]) => {
+    const mm = GROUPS[gk].metrics.find((x) => x.k === k) || GROUPS[gk].metrics[0];
+    const all = ranking(model, gk, mm, 1, mw), i = all.findIndex((r) => r.p.team === ab);
+    if (i < 0) return '';
+    const r = all[i];
+    return `<a class="tlead" href="#/player/${encodeURIComponent(r.p.id)}">${headshot(r.p.headshot)}<span class="who"><span class="lab">${esc(label)}</span><span class="nm">${esc(r.p.name)}</span></span><span class="val"><b class="num">${esc(fmt(r.v, mm))}</b><span class="note">${ord(i + 1)} among ${esc(gk === 'PR' ? 'pass rushers' : GROUPS[gk].name.toLowerCase())}</span></span></a>`;
+  }).join('');
+
+  return `<main class="wrap">
+<section class="card phero thero"><div class="who"><span class="tswatch" style="background:${esc(color)}" aria-hidden="true">${esc(ab)}</span><div><p class="eyebrow">${esc(div)}</p><h1>${esc(full)}</h1>
+<p class="sub" style="font-size:16px">${recStr(me)} · ${ord(divRank)} in the ${esc(div.replace(conf + ' ', ''))} · ${me.diff > 0 ? '+' : me.diff < 0 ? '−' : ''}${Math.abs(me.diff)} point differential</p></div></div>
+<div class="thside"><a class="btn" href="${href('compare', null, { mode: 'teams', a: ab })}">Compare</a><div class="k3">${k3}</div></div>
+<ol class="strip" aria-label="${esc(stripLabel)}">${strip}</ol></section>
+<div class="between" style="margin:40px 0 16px;align-items:center"><div><h2 style="font-size:24px">Team stats · ${esc(tfLabel)}</h2><p class="note" style="margin:4px 0 0">Select a stat to chart it. Ranks are among all 32 teams.</p></div><div class="row">${tfSeg(tf, true)}</div></div>
+${tf === 'week' ? `<div style="margin-bottom:16px">${weekChips(a)}</div>` : ''}
+<div class="mtiles">${tiles}</div>
+<section class="card" style="margin-top:20px;padding:32px"><h2>${esc(m.l)} by week</h2><p class="note" style="margin:4px 0 0">Highlighted: ${esc(tfLabel)}. A dash means no game that week.</p>
+<div style="margin-top:28px">${barChart(weekVals(ent, m), m, a, b, avg, 220)}</div>
+${avg > 0 ? `<div class="legend"><span><span class="dash"></span>League average per game · ${esc(fmt(avg, m))}</span></div>` : ''}</section>
+<div class="tgrid"><section class="card"><div class="between" style="align-items:baseline;margin-bottom:8px"><h2>Schedule</h2><span class="note">Select a game to compare the teams</span></div>${schedRows}</section>
+<section class="card"><div class="between" style="align-items:baseline;margin-bottom:8px"><h2>${esc(nick)} leaders</h2><span class="note">Season to date</span></div>${leaders || '<p class="note">No player stats yet.</p>'}</section></div></main>`;
+}
+
 /* ---------- Compare ---------- */
 function compareEnts(mode, g) {
   const mw = model.maxWeek;
@@ -500,7 +583,7 @@ function viewCompare(p) {
     return `<div class="cside"><div class="sw" style="background:${accent}"></div><div class="nm">${esc(E.name)}</div><div class="sb">${dot(E.color)}${esc(E.sub)}</div>
 <div style="display:flex;gap:28px;margin-top:20px"><div><div class="num" style="font-size:28px;font-weight:700;letter-spacing:-0.03em">${wins} of ${ms.length}</div><div class="note">categories led</div></div>
 <div><div class="num" style="font-size:28px;font-weight:700;letter-spacing:-0.03em">${esc(fmt(recs(E, a, b).length ? ms[0].a(recs(E, a, b)) : null, ms[0]))}</div><div class="note">${esc(ms[0].l.toLowerCase())}</div></div></div>
-<div class="row" style="margin-top:18px;gap:8px"><button class="btn" style="min-height:36px;font-size:13px" data-set="open=${open ? '' : key}" aria-expanded="${open}">Change</button>${mode === 'players' ? `<a class="btn" style="min-height:36px;font-size:13px" href="#/player/${encodeURIComponent(E.id)}">Profile</a>` : ''}</div>
+<div class="row" style="margin-top:18px;gap:8px"><button class="btn" id="chg-${key}" style="min-height:36px;font-size:13px" data-set="open=${open ? '' : key}" aria-expanded="${open}">Change</button>${mode === 'players' ? `<a class="btn" style="min-height:36px;font-size:13px" href="#/player/${encodeURIComponent(E.id)}">Profile</a>` : mode === 'teams' ? `<a class="btn" style="min-height:36px;font-size:13px" href="#/team/${encodeURIComponent(E.id)}">Team page</a>` : ''}</div>
 ${open ? `<div class="picker"><label class="sr" for="pf${key}">Filter</label><input id="pf${key}" type="search" placeholder="Filter" data-filter autocomplete="off">${ents.filter((e) => e !== other).map((e) => `<button class="pit ${e === E ? 'on' : ''}" data-name="${esc(norm(e.name))}" data-set="${key}=${esc(e.id)}&open=">${dot(e.color)}${esc(e.name)}<span class="t">${esc(e.tag)}</span></button>`).join('')}</div>` : ''}</div>`;
   };
   const vA = weekVals(A, m), vB = weekVals(B, m);
@@ -519,7 +602,7 @@ ${tf === 'week' ? `<div style="margin-top:12px">${weekChips(a)}</div>` : ''}
 /* ---------- search ---------- */
 function buildIndex() {
   index = Object.values(model.players).map((pl) => ({ n: norm(pl.name), name: pl.name, sub: `${pl.pos} · ${tname(pl.team)}`, href: `#/player/${encodeURIComponent(pl.id)}`, img: pl.headshot, color: tcolor(pl.team), kind: 'Player', w: Object.keys(pl.weeks).length }))
-    .concat(Object.keys(TEAMS).map((ab) => ({ n: norm(TEAMS[ab][0] + ' ' + ab), name: TEAMS[ab][0], sub: TEAMS[ab][3], href: href('compare', null, { mode: 'teams', a: ab }), color: tcolor(ab), kind: 'Team', w: 99 })));
+    .concat(Object.keys(TEAMS).map((ab) => ({ n: norm(TEAMS[ab][0] + ' ' + ab), name: TEAMS[ab][0], sub: TEAMS[ab][3], href: `#/team/${ab}`, color: tcolor(ab), kind: 'Team', w: 99 })));
 }
 function searchResults(q) {
   const t = norm(q).trim();
@@ -533,10 +616,71 @@ function updateSearch(input) {
   const box = input.parentElement;
   let res = box.querySelector('.results');
   const list = searchResults(input.value);
-  if (!input.value.trim()) { if (res) res.remove(); return; }
-  if (!res) { res = document.createElement('div'); res.className = 'results'; box.appendChild(res); }
-  res.innerHTML = list.length ? list.map((r, i) => `<a class="res ${i === 0 ? 'on' : ''}" href="${esc(r.href)}">${r.kind === 'Player' ? headshot(r.img) : `<span class="ph" style="background:${esc(r.color)}"></span>`}<span style="font-weight:600;white-space:nowrap">${esc(r.name)}</span><span class="s">${esc(r.sub)}</span><span class="k">${r.kind}</span></a>`).join('')
+  if (!input.value.trim()) { closeSearch(input); return; }
+  if (!res) { res = document.createElement('div'); res.className = 'results'; res.id = input.id + '-list'; res.setAttribute('role', 'listbox'); res.setAttribute('aria-label', 'Search results'); box.appendChild(res); }
+  res.innerHTML = list.length ? list.map((r, i) => `<a class="res ${i === 0 ? 'on' : ''}" id="${input.id}-opt${i}" role="option" aria-selected="${i === 0}" tabindex="-1" href="${esc(r.href)}">${r.kind === 'Player' ? headshot(r.img) : `<span class="ph" style="background:${esc(r.color)}"></span>`}<span style="font-weight:600;white-space:nowrap">${esc(r.name)}</span><span class="s">${esc(r.sub)}</span><span class="k">${r.kind}</span></a>`).join('')
     : `<p class="note" style="margin:0;padding:14px">No players or teams match “${esc(input.value)}”.</p>`;
+  input.setAttribute('aria-expanded', String(list.length > 0));
+  if (list.length) input.setAttribute('aria-activedescendant', input.id + '-opt0'); else input.removeAttribute('aria-activedescendant');
+  announce(box, list.length ? `${list.length} result${list.length === 1 ? '' : 's'}. Use the up and down arrows to choose, Enter to open.` : 'No results.');
+}
+/* A polite live region per search box, so screen readers hear how many results appeared. */
+function announce(box, text) {
+  let st = box.querySelector('.srstatus');
+  if (!st) { st = document.createElement('span'); st.className = 'sr srstatus'; st.setAttribute('role', 'status'); box.appendChild(st); }
+  st.textContent = text;
+}
+function closeSearch(input) {
+  const box = input.parentElement, res = box.querySelector('.results');
+  if (res) res.remove();
+  input.setAttribute('aria-expanded', 'false');
+  input.removeAttribute('aria-activedescendant');
+}
+function closeAllSearch() { document.querySelectorAll('[data-search]').forEach(closeSearch); }
+function moveSearch(input, step) {
+  const opts = [...input.parentElement.querySelectorAll('.res')];
+  if (!opts.length) return;
+  const cur = opts.findIndex((o) => o.classList.contains('on'));
+  const next = (cur + step + opts.length) % opts.length;
+  opts.forEach((o, i) => { o.classList.toggle('on', i === next); o.setAttribute('aria-selected', String(i === next)); });
+  input.setAttribute('aria-activedescendant', opts[next].id);
+  opts[next].scrollIntoView({ block: 'nearest' });
+}
+
+/* ---------- focus across redraws ----------
+   Every change redraws the screen, which would drop keyboard focus back to the top of the page.
+   Remember the focused control by a stable attribute and put focus back on its replacement. */
+const FOCUS_ATTRS = ['id', 'data-set', 'data-act', 'href'];
+function focusSnapshot() {
+  const el = document.activeElement;
+  if (!el || el === document.body || !app.contains(el)) return null;
+  if (el.matches('main h1')) return { heading: true };
+  const attr = FOCUS_ATTRS.find((a) => el.hasAttribute(a));
+  if (!attr) return { attr: null };
+  const val = el.getAttribute(attr);
+  const same = [...app.querySelectorAll(`[${attr}]`)].filter((x) => x.getAttribute(attr) === val);
+  return { attr, val, n: Math.max(0, same.indexOf(el)) };
+}
+function restoreFocus(k, newScreen) {
+  let target = null;
+  if (newScreen || k.heading) {
+    // Moved to another screen: start at its heading so screen readers announce where they are.
+    target = app.querySelector('main h1');
+    if (target) target.setAttribute('tabindex', '-1');
+  } else if (k.attr) {
+    const all = [...app.querySelectorAll(`[${k.attr}]`)];
+    let same = all.filter((x) => x.getAttribute(k.attr) === k.val);
+    // A toggle that flips its own value (e.g. "Show all" / "Show top 50"): match on the parameter name.
+    if (!same.length && k.attr === 'data-set') { const name = k.val.split('=')[0] + '='; same = all.filter((x) => x.getAttribute(k.attr).startsWith(name)); }
+    target = same[k.n] || same[0] || null;
+    // Picked someone in a Compare picker: the picker closes, so return to that side's Change button.
+    const pick = k.attr === 'data-set' && /^([ab])=[^&]*&open=$/.exec(k.val);
+    if (!target && pick) target = document.getElementById('chg-' + pick[1]);
+    // Closed a picker from its filter box (Escape or a tap outside): same place.
+    const filt = k.attr === 'id' && /^pf([ab])$/.exec(k.val);
+    if (!target && filt) target = document.getElementById('chg-' + filt[1]);
+  }
+  if (target) target.focus({ preventScroll: true });
 }
 
 /* ---------- render loop ---------- */
@@ -549,18 +693,21 @@ function render() {
     else if (r.view === 'player') body = viewPlayer(r.arg, r.params);
     else if (r.view === 'compare') body = viewCompare(r.params);
     else if (r.view === 'scores') body = viewScores(r.params);
+    else if (r.view === 'team') body = viewTeam(r.arg, r.params);
     else body = viewExplore(r.params);
   } catch (e) {
     console.error(e);
     body = `<main class="wrap"><div class="card empty">Something went wrong drawing this screen: ${esc(e.message)}</div></main>`;
   }
   const y = window.scrollY;
+  const focusKey = focusSnapshot();
   app.innerHTML = nav(r.view) + body;
   const viewKey = r.view + '/' + (r.arg || '');
   const viewChanged = viewKey !== lastView;
   if (viewChanged) window.scrollTo(0, 0); else window.scrollTo(0, y);
+  if (focusKey) restoreFocus(focusKey, viewChanged && lastView !== null);
   lastView = viewKey;
-  document.title = 'Statline' + (r.view === 'explore' ? '' : ' — ' + { leaders: 'Leaders', player: 'Player', compare: 'Compare', scores: 'Scores' }[r.view]);
+  document.title = 'Statline' + (r.view === 'explore' ? '' : ' — ' + ({ leaders: 'Leaders', player: 'Player', compare: 'Compare', scores: 'Scores' }[r.view] || (r.view === 'team' && TEAMS[r.arg] ? TEAMS[r.arg][0] : 'Statline')));
   if (r.view !== 'scores') clearTimeout(scoreTimer); // stop live-score polling off the Scores tab
   // Week strip: keep the selected week in view (it starts at week 1, off-screen on phones).
   const wk = app.querySelector('.chips[aria-label="Week"] .chip.on');
@@ -581,7 +728,7 @@ document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]');
   if (act && act.dataset.act === 'refresh') { e.preventDefault(); refreshData(act); return; }
   if (act && act.dataset.act === 'ask') { e.preventDefault(); if (window.StatlineAsk) window.StatlineAsk.open(); return; }
-  if (!e.target.closest('.navsearch,.bigsearch')) document.querySelectorAll('.results').forEach((x) => x.remove());
+  if (!e.target.closest('.navsearch,.bigsearch')) closeAllSearch();
   const pk = document.querySelector('.picker');
   if (pk && !e.target.closest('.cside')) setParams({ open: '' });
 });
@@ -593,11 +740,27 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('[data-search]')) {
-    const first = e.target.parentElement.querySelector('.res');
-    if (first) { location.hash = first.getAttribute('href'); e.target.value = ''; }
+  if (e.target.matches('[data-search]')) {
+    const input = e.target, open = input.parentElement.querySelector('.res');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open && input.value.trim()) updateSearch(input);
+      else moveSearch(input, e.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (e.key === 'Enter') {
+      const pick = input.parentElement.querySelector('.res.on') || open;
+      if (pick) { e.preventDefault(); const to = pick.getAttribute('href'); input.value = ''; closeSearch(input); location.hash = to; }
+      return;
+    }
+    if (e.key === 'Escape' && input.parentElement.querySelector('.results')) { e.stopPropagation(); closeSearch(input); return; }
   }
-  if (e.key === 'Escape') { document.querySelectorAll('.results').forEach((x) => x.remove()); if (document.querySelector('.picker')) setParams({ open: '' }); }
+  if (e.key === 'Escape') { closeAllSearch(); if (document.querySelector('.picker')) setParams({ open: '' }); }
+});
+document.addEventListener('focusout', (e) => {
+  // Tabbing away from a search box closes its results. A null relatedTarget (a tap on a result in Safari) is left to the click handler.
+  if (!e.target.matches('[data-search]') || !e.relatedTarget) return;
+  if (!e.target.parentElement.contains(e.relatedTarget)) closeSearch(e.target);
 });
 window.addEventListener('hashchange', render);
 
@@ -606,7 +769,7 @@ window.handleBack = () => {
   const ask = document.getElementById('ask');
   if (ask && !ask.hidden) { ask.querySelector('[data-ask="close"]').click(); return true; }
   if (document.querySelector('.picker')) { setParams({ open: '' }); return true; }
-  if (document.querySelector('.results')) { document.querySelectorAll('.results').forEach((x) => x.remove()); return true; }
+  if (document.querySelector('.results')) { closeAllSearch(); return true; }
   const r = parseHash();
   if (r.view !== 'explore' || Object.keys(r.params).length) {
     if (history.length > 1) history.back(); else location.hash = '#/';

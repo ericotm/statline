@@ -268,6 +268,7 @@ window.onVoice = (ev) => {
 function screenContext() {
   const h = location.hash.replace(/^#\/?/, ''), [path] = h.split('?'), parts = path.split('/');
   if (parts[0] === 'player' && parts[1] && model.players[decodeURIComponent(parts[1])]) { const p = model.players[decodeURIComponent(parts[1])]; return `The user is looking at the profile of ${p.name} (${p.pos}, ${p.team}).`; }
+  if (parts[0] === 'team' && TEAMS[decodeURIComponent(parts[1] || '')]) return `The user is looking at the team page of the ${TEAMS[decodeURIComponent(parts[1])][0]}.`;
   if (parts[0] === 'leaders') return 'The user is looking at the Leaders screen.';
   if (parts[0] === 'compare') return 'The user is looking at the Compare screen.';
   return 'The user is on the Explore screen.';
